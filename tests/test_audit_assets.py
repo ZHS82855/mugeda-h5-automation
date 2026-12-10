@@ -286,6 +286,43 @@ class AuditAssetsTests(unittest.TestCase):
                 self.assertTrue(report["errors"], report)
                 self.assertIsInstance(report["assets"], list)
 
+    def test_api_lone_surrogate_id_and_local_path_do_not_raise(self):
+        image = self.make_png()
+        cases = (
+            ("id", self.asset_for(image, id="asset-\ud800"), True),
+            ("localPath", self.asset_for(image, localPath="bad-\ud800.png"), False),
+        )
+
+        for field, asset, expected_ok in cases:
+            with self.subTest(field=field):
+                report = audit_manifest(self.write_manifest([asset]))
+                self.assertEqual(report["ok"], expected_ok, report)
+                self.assertEqual(report["assets"][0][field], asset[field])
+                self.assertEqual(bool(report["errors"]), not expected_ok)
+
+    def test_cli_json_serializes_lone_surrogate_id_and_local_path(self):
+        image = self.make_png()
+        cases = (
+            ("id", self.asset_for(image, id="asset-\ud800"), 0),
+            ("localPath", self.asset_for(image, localPath="bad-\ud800.png"), 1),
+        )
+
+        for field, asset, expected_code in cases:
+            with self.subTest(field=field):
+                result = run_cli(self.write_manifest([asset]), "--json")
+                try:
+                    report = json.loads(result.stdout)
+                except json.JSONDecodeError as exc:
+                    self.fail(
+                        f"CLI stdout is not one JSON report: {exc}; "
+                        f"stdout={result.stdout!r}; stderr={result.stderr!r}"
+                    )
+                self.assertEqual(result.returncode, expected_code,
+                                 result.stdout + result.stderr)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(report["ok"], expected_code == 0)
+                self.assertEqual(report["assets"][0][field], asset[field])
+
     def test_cli_json_exit_codes_and_usage(self):
         image = self.make_png()
         valid_path = self.write_manifest([self.asset_for(image)])

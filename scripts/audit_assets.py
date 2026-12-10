@@ -294,7 +294,7 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def _print_json(report):
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2))
 
 
 def main(argv=None) -> int:
