@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Original five-point star</title>
+  <polygon points="64,6 78.3,48.4 123,49.4 87.4,76.6 98.7,118 64,93.5 29.3,118 40.6,76.6 5,49.4 49.7,48.4"
+           fill="#F6C453" stroke="#3D405B" stroke-width="4" stroke-linejoin="round"/>
+</svg>

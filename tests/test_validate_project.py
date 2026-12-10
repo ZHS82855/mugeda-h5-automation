@@ -428,12 +428,14 @@ class ValidateProjectCliTests(unittest.TestCase):
                     path.write_text(json.dumps(data), encoding="utf-8")
                     self.assert_json_error_report(path, require_relative=True)
 
-    def test_shipped_example_and_minimal_manifest_validate(self):
+    def test_shipped_example_and_audited_manifest_validate(self):
         result = run_cli(ROOT / "assets" / "project.example.json", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(json.loads(result.stdout)["ok"])
         manifest = load_json(ROOT / "assets" / "asset-manifest.example.json")
-        self.assertEqual(manifest, {"schemaVersion": "1.0", "assets": []})
+        self.assertEqual(manifest["schemaVersion"], "1.0")
+        self.assertEqual(len(manifest["assets"]), 1)
+        self.assertEqual(manifest["assets"][0]["id"], "star")
 
     def test_make_h5_canonical_cli_emits_parseable_svg(self):
         with tempfile.TemporaryDirectory() as tmp:
