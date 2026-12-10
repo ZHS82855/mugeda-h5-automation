@@ -342,6 +342,8 @@ EXAMPLE = {
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="按 JSON 规格生成 H5 素材与摆位表")
     ap.add_argument("spec", nargs="?", help="spec.json 路径")
     ap.add_argument("-o", "--out", default=None, help="输出目录（默认 ./<项目名>_assets）")
@@ -361,6 +363,14 @@ def main() -> int:
 
     with open(args.spec, encoding="utf-8") as f:
         spec = json.load(f)
+    try:
+        from .project_model import to_generator_spec
+    except ImportError:
+        try:
+            from project_model import to_generator_spec
+        except ModuleNotFoundError:
+            from scripts.project_model import to_generator_spec
+    spec = to_generator_spec(spec)
     out = args.out or os.path.join(os.getcwd(), f'{spec.get("project", "h5")}_assets')
 
     rows = build(spec, out)

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Generic H5 example",
+    "goal": "Demonstrate reusable background, text, and button elements",
+    "editUrl": null
+  },
+  "stage": {
+    "width": 320,
+    "height": 480,
+    "background": "#F5F7FB",
+    "fps": 12
+  },
+  "assetManifest": "asset-manifest.example.json",
+  "assets": [],
+  "elements": [
+    {
+      "id": "background",
+      "name": "Background",
+      "type": "shape",
+      "layout": {"left": 0, "top": 0, "width": 320, "height": 480},
+      "zIndex": 1,
+      "drawing": {"bg": true, "fill": "#F5F7FB"}
+    },
+    {
+      "id": "title",
+      "name": "Title",
+      "type": "text",
+      "layout": {"left": 32, "top": 72, "width": 256, "height": 48},
+      "zIndex": 2,
+      "drawing": {"text": "示例标题", "fill": "#1F2937", "size": 28}
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "type": "shape",
+      "layout": {"left": 80, "top": 340, "width": 160, "height": 48},
+      "zIndex": 3,
+      "drawing": {"type": "rect", "rx": 12, "fill": "#3563E9"}
+    }
+  ],
+  "interactions": [],
+  "acceptance": [
+    {"type": "objectExists", "elementId": "background"},
+    {"type": "objectExists", "elementId": "title"},
+    {"type": "objectExists", "elementId": "button"}
+  ]
+}
