@@ -205,8 +205,63 @@ class ProjectModelTests(unittest.TestCase):
         data["acceptance"] = [{"type": "unknownCheck", "elementId": "star-element"}]
         self.assertTrue(any("acceptance" in e or "验收" in e for e in validate_project(data)))
 
+    def test_nested_json_type_errors_and_huge_integers_are_deterministic(self):
+        cases = []
+        for value in ([], {}, 7):
+            for field in ("type", "elementId", "name"):
+                data = copy.deepcopy(self.valid)
+                data["acceptance"][0][field] = value
+                cases.append((f"acceptance.{field}", data))
+
+            data = copy.deepcopy(self.valid)
+            data["elements"][0]["type"] = value
+            cases.append(("element.type", data))
+
+            data = copy.deepcopy(self.valid)
+            data["interactions"] = [{
+                "elementId": "star-element", "event": "click",
+                "actions": [{"type": value, "elementId": "star-element"}],
+            }]
+            cases.append(("action.type", data))
+
+            legacy = {
+                "stage": {"w": 10, "h": 10},
+                "elements": [{"name": "bad", "type": value, "w": 2, "h": 2}],
+            }
+            with self.subTest(case="legacy element.type", value=type(value).__name__):
+                errors = validate_project(legacy)
+                self.assertIsInstance(errors, list)
+                self.assertTrue(all(isinstance(error, str) for error in errors))
+                self.assertEqual(errors, validate_project(legacy))
+
+        for field_path in (
+            ("stage", "width"),
+            ("elements", 0, "layout", "left"),
+            ("elements", 0, "layout", "width"),
+            ("elements", 0, "zIndex"),
+        ):
+            data = copy.deepcopy(self.valid)
+            target = data
+            for key in field_path[:-1]:
+                target = target[key]
+            target[field_path[-1]] = 10 ** 1000
+            cases.append(("huge " + ".".join(map(str, field_path)), data))
+
+        for label, data in cases:
+            with self.subTest(case=label):
+                errors = validate_project(data)
+                self.assertIsInstance(errors, list)
+                self.assertTrue(errors)
+                self.assertTrue(all(isinstance(error, str) for error in errors))
+                self.assertEqual(errors, validate_project(data))
+
     def test_custom_script_requires_a_safe_relative_path(self):
-        for path in (None, "", "/absolute/script.js", "../outside.js"):
+        for path in (
+            None, "", "/absolute/script.js", "../outside.js",
+            "\\outside\\script.js", "/outside/script.js",
+            "C:\\outside\\script.js", "C:outside\\script.js",
+            "\\\\server\\share\\script.js",
+        ):
             with self.subTest(path=path):
                 data = copy.deepcopy(self.valid)
                 action = {"type": "customScript"}
@@ -299,6 +354,79 @@ class ValidateProjectCliTests(unittest.TestCase):
 
         usage = run_cli()
         self.assertEqual(usage.returncode, 2)
+
+    def assert_json_error_report(self, path, require_relative=False):
+        result = run_cli(path, "--json")
+        try:
+            report = json.loads(result.stdout)
+        except (TypeError, json.JSONDecodeError) as exc:
+            self.fail(
+                f"CLI stdout is not one JSON report: {exc}; "
+                f"stdout={result.stdout!r}; stderr={result.stderr!r}"
+            )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["errors"])
+        self.assertEqual(report["path"], str(path))
+        if require_relative:
+            self.assertTrue(any("相对" in error for error in report["errors"]), report)
+        return report
+
+    def test_invalid_json_values_always_emit_json_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = []
+
+            data = load_json(VALID_PATH)
+            data["elements"][0]["type"] = []
+            cases.append(("element-type-list", data))
+
+            data = load_json(VALID_PATH)
+            data["interactions"] = [{
+                "elementId": "star-element", "event": "click",
+                "actions": [{"type": {}, "elementId": "star-element"}],
+            }]
+            cases.append(("action-type-dict", data))
+
+            data = load_json(VALID_PATH)
+            data["acceptance"][0]["elementId"] = []
+            cases.append(("acceptance-target-list", data))
+
+            data = load_json(VALID_PATH)
+            data["stage"]["width"] = 10 ** 1000
+            cases.append(("huge-integer", data))
+
+            for name, data in cases:
+                with self.subTest(case=name):
+                    path = root / f"{name}.json"
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    self.assert_json_error_report(path)
+
+    def test_windows_rooted_paths_emit_json_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = []
+            for index, script_path in enumerate(("\\outside\\script.js", "/outside/script.js")):
+                data = load_json(VALID_PATH)
+                data["interactions"] = [{
+                    "elementId": "star-element", "event": "click",
+                    "actions": [{"type": "customScript", "path": script_path}],
+                }]
+                cases.append((f"custom-rooted-{index}", data))
+            for index, manifest_path in enumerate((
+                "\\outside.json", "/outside.json", "C:\\outside.json",
+                "C:outside.json", "\\\\server\\share\\outside.json",
+            )):
+                data = load_json(VALID_PATH)
+                data["assetManifest"] = manifest_path
+                cases.append((f"manifest-rooted-{index}", data))
+
+            for name, data in cases:
+                with self.subTest(case=name):
+                    path = root / f"{name}.json"
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    self.assert_json_error_report(path, require_relative=True)
 
     def test_shipped_example_and_minimal_manifest_validate(self):
         result = run_cli(ROOT / "assets" / "project.example.json", "--json")

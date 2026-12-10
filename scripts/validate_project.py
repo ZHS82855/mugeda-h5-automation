@@ -27,7 +27,8 @@ def _manifest_path(project_path: Path, value) -> Path:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("assetManifest 必须是非空相对路径")
     manifest = Path(value)
-    if manifest.is_absolute() or PureWindowsPath(value).is_absolute() or PureWindowsPath(value).drive:
+    windows = PureWindowsPath(value)
+    if manifest.is_absolute() or windows.is_absolute() or windows.drive or windows.root:
         raise ValueError("assetManifest 必须是相对项目文件的路径")
     return project_path.parent / manifest
 

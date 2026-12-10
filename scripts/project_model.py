@@ -31,10 +31,11 @@ def _legacy_element_type(element: dict) -> str:
     if any(key in element for key in ("shape", "d", "points", "bg")):
         return "shape"
     declared = element.get("type")
-    if declared in ELEMENT_TYPES:
-        return declared
-    if declared in {"rect", "circle", "ellipse", "line"}:
-        return "shape"
+    if isinstance(declared, str):
+        if declared in ELEMENT_TYPES:
+            return declared
+        if declared in {"rect", "circle", "ellipse", "line"}:
+            return "shape"
     return "other"
 
 
@@ -114,7 +115,12 @@ def normalize_project(data: dict) -> dict:
 
 
 def _is_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _is_identifier(value) -> bool:
@@ -154,7 +160,7 @@ def _valid_script_path(value) -> bool:
         return False
     posix = PurePosixPath(value)
     windows = PureWindowsPath(value)
-    if posix.is_absolute() or windows.is_absolute() or windows.drive:
+    if posix.is_absolute() or windows.is_absolute() or windows.drive or windows.root:
         return False
     return ".." not in value.replace("\\", "/").split("/")
 
@@ -212,7 +218,7 @@ def validate_project(data: dict, external_assets: list | None = None) -> list[st
         else:
             element_names.add(name)
         element_type = element.get("type")
-        if element_type not in ELEMENT_TYPES:
+        if not isinstance(element_type, str) or element_type not in ELEMENT_TYPES:
             errors.append(f"{label}.type: 不支持的元素类型 {element_type!r}")
 
         asset_id = element.get("assetId")
@@ -262,12 +268,12 @@ def validate_project(data: dict, external_assets: list | None = None) -> list[st
                 errors.append(f"{action_label}: 必须是对象")
                 continue
             action_type = action.get("type")
-            if action_type not in ACTION_TYPES:
+            if not isinstance(action_type, str) or action_type not in ACTION_TYPES:
                 errors.append(
                     f"{action_label}.type: 未知 action {action_type!r}；允许 {', '.join(ACTION_TYPES)}"
                 )
             action_target = action.get("elementId")
-            if action_type in _TARGETED_ACTIONS or action_target is not None:
+            if (isinstance(action_type, str) and action_type in _TARGETED_ACTIONS) or action_target is not None:
                 if not _is_identifier(action_target) or action_target not in element_ids:
                     errors.append(f"{action_label}.elementId: 必须引用已存在的元素")
             if action_type == "customScript" and not _valid_script_path(action.get("path")):
@@ -283,13 +289,13 @@ def validate_project(data: dict, external_assets: list | None = None) -> list[st
             errors.append(f"{label}: 必须是对象")
             continue
         check_type = check.get("type")
-        if check_type not in ACCEPTANCE_TYPES:
+        if not isinstance(check_type, str) or check_type not in ACCEPTANCE_TYPES:
             errors.append(f"{label}.type: 未知 acceptance 类型 {check_type!r}")
         target = check.get("elementId")
         name = check.get("name")
-        if target is not None and target not in element_ids:
+        if target is not None and (not _is_identifier(target) or target not in element_ids):
             errors.append(f"{label}.elementId: 必须引用已存在的元素")
-        if name is not None and name not in element_names:
+        if name is not None and (not _is_identifier(name) or name not in element_names):
             errors.append(f"{label}.name: 必须引用已存在的元素名称")
         if check_type == "objectExists" and target is None and name is None:
             errors.append(f"{label}: objectExists 需要 elementId 或 name")
