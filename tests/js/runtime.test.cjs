@@ -62,7 +62,8 @@ function fakeTimers() {
     runNext,
     tick,
     pendingCount() { return timers.size; },
-    delays() { return Array.from(timers.values()).map(timer => timer.delay); }
+    delays() { return Array.from(timers.values()).map(timer => timer.delay); },
+    nextCallback() { const entry = next(); return entry ? entry[1].callback : null; }
   };
 }
 
@@ -86,6 +87,7 @@ function fakeEventTarget() {
       (listeners[type] || []).slice().forEach(callback => callback(value));
       return value;
     },
+    listenersFor(type) { return (listeners[type] || []).slice(); },
     listenerCount(type) {
       if (type) return (listeners[type] || []).length;
       return Object.keys(listeners).reduce((sum, key) => sum + listeners[key].length, 0);
@@ -362,6 +364,106 @@ test('boot stops after 100 API retries and emits a diagnostic without more timer
   assert.match(h.warnings.join('\n'), /Mugeda|API/i);
 });
 
+test('same-id pending renderready boot supersedes the old boot and stale callback', () => {
+  const h = createHarness();
+  const api = fakeApi(null);
+  h.sandbox.Mugeda = { currentAni: api };
+  const initializations = [];
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-event-id', names: {}, layout: [], init() { initializations.push('first'); }
+  });
+  const staleRender = api.listenersFor('renderready')[0];
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-event-id', names: {}, layout: [], init() { initializations.push('second'); }
+  });
+
+  api.scene = fakeScene({});
+  staleRender();
+  api.dispatch('renderready');
+  assert.deepEqual(initializations, ['second']);
+  assert.equal(api.listenerCount('renderready'), 0);
+  assert.equal(h.timers.pendingCount(), 0);
+});
+
+test('ready same-id create invalidates a pending renderready boot without being disposed by it', () => {
+  const h = createHarness();
+  const oldApi = fakeApi(null);
+  h.sandbox.Mugeda = { currentAni: oldApi };
+  const initializations = [];
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-event-create', names: {}, layout: [], init() { initializations.push('old'); }
+  });
+  const staleRender = oldApi.listenersFor('renderready')[0];
+
+  const hero = fakeObject('hero');
+  const newApi = fakeApi(fakeScene({ Hero: hero }));
+  let clicks = 0;
+  h.runtime.createMugedaRuntime(newApi, {
+    id: 'pending-event-create', names: { hero: 'Hero' }, layout: [],
+    init(scene, objects, runtime) {
+      initializations.push('new');
+      runtime.on(hero, 'click', () => { clicks += 1; });
+    }
+  });
+  oldApi.scene = fakeScene({});
+  staleRender();
+  oldApi.dispatch('renderready');
+  hero.dispatch('click');
+
+  assert.deepEqual(initializations, ['new']);
+  assert.equal(clicks, 1);
+  assert.equal(oldApi.listenerCount('renderready'), 0);
+});
+
+test('same-id pending retry boot supersedes the old retry chain and stale callback', () => {
+  const h = createHarness();
+  let currentApi = null;
+  h.sandbox.Mugeda = { get currentAni() { return currentApi; } };
+  const initializations = [];
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-retry-id', names: {}, layout: [], init() { initializations.push('first'); }
+  });
+  const staleRetry = h.timers.nextCallback();
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-retry-id', names: {}, layout: [], init() { initializations.push('second'); }
+  });
+
+  currentApi = fakeApi(fakeScene({}));
+  staleRetry();
+  while (h.timers.runNext()) {}
+  assert.deepEqual(initializations, ['second']);
+  assert.equal(h.timers.pendingCount(), 0);
+});
+
+test('ready same-id create invalidates a pending retry chain and stale retry callback', () => {
+  const h = createHarness();
+  let currentApi = null;
+  h.sandbox.Mugeda = { get currentAni() { return currentApi; } };
+  const initializations = [];
+  h.runtime.bootMugedaRuntime({
+    id: 'pending-retry-create', names: {}, layout: [], init() { initializations.push('old'); }
+  });
+  const staleRetry = h.timers.nextCallback();
+
+  const hero = fakeObject('hero');
+  const newApi = fakeApi(fakeScene({ Hero: hero }));
+  let clicks = 0;
+  h.runtime.createMugedaRuntime(newApi, {
+    id: 'pending-retry-create', names: { hero: 'Hero' }, layout: [],
+    init(scene, objects, runtime) {
+      initializations.push('new');
+      runtime.on(hero, 'click', () => { clicks += 1; });
+    }
+  });
+  currentApi = fakeApi(fakeScene({}));
+  staleRetry();
+  while (h.timers.runNext()) {}
+  hero.dispatch('click');
+
+  assert.deepEqual(initializations, ['new']);
+  assert.equal(clicks, 1);
+  assert.equal(h.timers.pendingCount(), 0);
+});
 test('clamp and stepProperty bound arbitrary numeric properties without installing behavior', () => {
   const h = createHarness();
   const hero = fakeObject('hero');

@@ -3,6 +3,7 @@
   "use strict";
 
   var instances = Object.create(null);
+  var pendingBoots = Object.create(null);
   var RETRY_DELAY = 100;
   var MAX_API_RETRIES = 100;
 
@@ -105,6 +106,7 @@
   function createMugedaRuntime(api, config) {
     config = config || {};
     var id = runtimeId(config);
+    cancelPendingBoot(id);
     if (instances[id]) instances[id].dispose();
 
     var scene = api && api.scene;
@@ -150,48 +152,84 @@
     return api;
   }
 
+  function isCurrentBoot(boot) {
+    return !boot.cancelled && pendingBoots[boot.id] === boot;
+  }
+
+  function clearBoot(boot) {
+    if (boot.cancelled) return;
+    boot.cancelled = true;
+    if (pendingBoots[boot.id] === boot) delete pendingBoots[boot.id];
+    if (boot.retryId !== null) {
+      root.clearTimeout(boot.retryId);
+      boot.retryId = null;
+    }
+    if (boot.renderHandler && boot.api && typeof boot.api.removeEventListener === "function") {
+      boot.api.removeEventListener("renderready", boot.renderHandler);
+    }
+    boot.renderHandler = null;
+    boot.api = null;
+  }
+
+  function cancelPendingBoot(id) {
+    var boot = pendingBoots[id];
+    if (boot) clearBoot(boot);
+  }
+
   function bootMugedaRuntime(config) {
+    config = config || {};
+    var id = runtimeId(config);
     var retries = 0;
     var started = false;
-    var renderHandler = null;
-    var api = null;
+    var boot = {
+      id: id,
+      cancelled: false,
+      retryId: null,
+      api: null,
+      renderHandler: null
+    };
+    cancelPendingBoot(id);
+    pendingBoots[id] = boot;
 
     function startWithApi() {
-      if (started || renderHandler) return null;
+      if (started || !isCurrentBoot(boot) || boot.renderHandler) return null;
+      var api = boot.api;
       if (api.scene) {
         started = true;
+        clearBoot(boot);
         return createMugedaRuntime(api, config);
       }
       if (typeof api.addEventListener !== "function") {
         started = true;
-        warn(config && config.id, "Scene is absent and renderready cannot be observed.");
+        clearBoot(boot);
+        warn(config.id, "Scene is absent and renderready cannot be observed.");
         return null;
       }
-      renderHandler = function () {
-        if (started) return;
+      boot.renderHandler = function () {
+        if (started || !isCurrentBoot(boot)) return;
         started = true;
-        if (typeof api.removeEventListener === "function") {
-          api.removeEventListener("renderready", renderHandler);
-        }
-        renderHandler = null;
-        if (api.scene) createMugedaRuntime(api, config);
-        else warn(config && config.id, "renderready fired without a scene.");
+        var readyApi = boot.api;
+        clearBoot(boot);
+        if (readyApi.scene) createMugedaRuntime(readyApi, config);
+        else warn(config.id, "renderready fired without a scene.");
       };
-      api.addEventListener("renderready", renderHandler);
+      api.addEventListener("renderready", boot.renderHandler);
       return null;
     }
 
     function attempt() {
-      if (started || renderHandler) return null;
-      api = currentApi();
-      if (api) return startWithApi();
+      if (started || !isCurrentBoot(boot) || boot.renderHandler) return null;
+      boot.retryId = null;
+      boot.api = currentApi();
+      if (boot.api) return startWithApi();
       if (retries >= MAX_API_RETRIES) {
         started = true;
-        warn(config && config.id, "API unavailable after " + MAX_API_RETRIES + " retries.");
+        clearBoot(boot);
+        warn(config.id, "API unavailable after " + MAX_API_RETRIES + " retries.");
         return null;
       }
       retries += 1;
-      root.setTimeout(attempt, RETRY_DELAY);
+      boot.retryId = root.setTimeout(attempt, RETRY_DELAY);
       return null;
     }
 
