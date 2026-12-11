@@ -19,7 +19,7 @@
 - Browser instructions use logical capabilities and host adapters; do not assume a Python `bu` object exists everywhere.
 - Never claim live Mugeda verification without actual readback evidence.
 - Do not commit credentials, cookies, private assets, real work IDs, or machine-specific absolute paths.
-- Work on local `main`; remote is public `ZHS82855/mugeda-h5-automation`, MIT licensed.
+- Work on local `codex/mugeda-h5-automation`; remote is public `ZHS82855/mugeda-h5-automation`, MIT licensed. Public release uses only a newly generated no-parent root on `codex/mugeda-h5-public`; never push the internal `main` or review branch.
 - For test failures, use systematic debugging and RED-GREEN-REFACTOR before implementation changes.
 
 ## File Map
@@ -294,12 +294,12 @@ Require exit 0, parse every JSON with `json.load`, inspect final diff/stat for p
 
 **Files:** Remote repository only; no additional product scope.
 
-**Interfaces:** URL `https://github.com/ZHS82855/mugeda-h5-automation`; default `main`; remote head equals verified local head.
+**Interfaces:** URL `https://github.com/ZHS82855/mugeda-h5-automation`; default `main`; remote head equals the newly generated public root SHA, and its tree equals the verified source tree.
 
 - [ ] **Step 1: Create the empty public repository.** Use GitHub connector: account `ZHS82855`, name `mugeda-h5-automation`, description `Agent-friendly Mugeda H5 project automation skill, asset tools, runtime helpers, and verified editor workflows`, `private=false`, `autoInit=false`.
 - [ ] **Step 2: Scan the exact public diff.** Use available secret scanning on all changed text or an available local equivalent. Review `.gitignore`, examples, README, and Git metadata for paths, tokens, cookies, private URLs. Never upload ignored/untracked private artifacts.
-- [ ] **Step 3: Push verified main.** Add `origin=https://github.com/ZHS82855/mugeda-h5-automation.git`, run `git push -u origin main`. If CLI auth is unavailable, use connector file/commit operations without changing visibility or skipping checks.
-- [ ] **Step 4: Read back remote.** Retrieve default-branch README, `SKILL.md`, workflow, latest commit and tree via connector. Compare remote head with `git rev-parse HEAD`; confirm public visibility.
+- [ ] **Step 3: Rebuild and push only the public root.** The pre-fix candidate `9c64bff49c95c682aa04fea110b85d4c232fa67a` is stale. Immediately before release, the controller must recreate the same local `codex/mugeda-h5-public` branch as a new no-parent root commit from the verified source tree and record its new SHA. Add `origin=https://github.com/ZHS82855/mugeda-h5-automation.git`, then run exactly `git push -u origin codex/mugeda-h5-public:main`. Never push the internal `main` or `codex/mugeda-h5-automation` review branch. The final fix wave itself must not modify the old public branch or perform any remote mutation.
+- [ ] **Step 4: Read back remote.** Retrieve default-branch README, `SKILL.md`, workflow, latest commit and tree via connector. Compare remote head with the freshly generated `git rev-parse codex/mugeda-h5-public` SHA and compare the complete remote tree with the verified source tree; confirm public visibility.
 - [ ] **Step 5: Report actual deliverables/limits.** Give repository URL, installed path, test totals/commands, commit SHA, and explicitly state live UI testing was not part of this offline release unless separate evidence exists. Summarize manual login/CAPTCHA/script-paste requirements.
 
 ---

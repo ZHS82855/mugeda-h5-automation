@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -11,8 +12,6 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_DIRECTORIES = ("assets", "examples", "references", "scripts", "tests")
-PUBLIC_ROOT_FILES = ("SKILL.md", "README.md", "LICENSE", ".gitignore")
 REQUIRED_FILES = (
     "SKILL.md",
     "README.md",
@@ -29,9 +28,9 @@ GENERIC_CORE_FILES = (
     "SKILL.md",
     "assets/stage-script-template.js",
     "assets/interaction-recipes.js",
+    "scripts/make_h5.py",
 )
-FORBIDDEN_CASE_TERMS = ("粉车", "蓝车", "警示文字", "A_STOP", "B_STOP")
-TEXT_SUFFIXES = {".cjs", ".js", ".json", ".md", ".py", ".svg", ".txt"}
+FORBIDDEN_CASE_TERMS = ("粉车", "蓝车", "双车相遇", "警示文字", "请注意安全驾驶", "A_STOP", "B_STOP")
 MARKDOWN_LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 MARKDOWN_REFERENCE = re.compile(r"!?\[([^\]\r\n]+)\]\[([^\]\r\n]*)\]")
 MARKDOWN_REFERENCE_DEFINITION = re.compile(
@@ -69,20 +68,22 @@ PLACEHOLDER_VALUE = re.compile(
 
 
 def public_files():
-    """Yield distributable text files, excluding internal design records."""
-    for name in PUBLIC_ROOT_FILES:
-        path = ROOT / name
-        if path.is_file():
-            yield path
-    for directory in PUBLIC_DIRECTORIES:
-        base = ROOT / directory
-        if not base.is_dir():
+    """Yield every tracked UTF-8 text file, including docs and hidden CI config."""
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    for name in tracked.decode("utf-8").split("\0"):
+        if not name:
             continue
-        for path in base.rglob("*"):
-            if not path.is_file() or "__pycache__" in path.parts:
-                continue
-            if path.suffix.lower() in TEXT_SUFFIXES:
-                yield path
+        path = ROOT / name
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\x00" in data:
+            continue
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        yield path
 
 
 def markdown_files():
@@ -311,6 +312,16 @@ class SkillStructureTests(unittest.TestCase):
             if found:
                 offenders.append(f"{name}: {', '.join(found)}")
         self.assertEqual([], offenders, "generic files contain fixed-case terms")
+
+    def test_public_scanner_covers_tracked_docs_and_workflow(self):
+        """Omitting docs, hidden CI directories, or YAML must fail closed."""
+        scanned = {path.relative_to(ROOT).as_posix() for path in public_files()}
+        required = {
+            ".github/workflows/test.yml",
+            "docs/superpowers/plans/2026-12-10-mugeda-h5-automation.md",
+            "docs/superpowers/specs/2026-12-10-mugeda-h5-automation-design.md",
+        }
+        self.assertEqual([], sorted(required - scanned))
 
     def test_public_text_has_no_profile_paths_or_token_assignments(self):
         """Local profile paths and credential-like assignments must break publication."""

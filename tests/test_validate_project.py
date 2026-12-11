@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 from scripts.project_model import normalize_project, to_generator_spec, validate_project
@@ -23,7 +24,7 @@ def load_json(path):
 
 def run_cli(*args):
     return subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "validate_project.py"), *map(str, args)],
+        [sys.executable, "-B", str(ROOT / "scripts" / "validate_project.py"), *map(str, args)],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -315,6 +316,83 @@ class ValidateProjectCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(json.loads(result.stdout)["summary"]["assets"], 1)
 
+    def test_asset_manifest_rejects_parent_segments_without_reading_outside(self):
+        """POSIX/Windows parent segments must fail before a valid outside manifest is used."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project_root = root / "project"
+            (project_root / "nested").mkdir(parents=True)
+            outside = root / "shared.json"
+            outside.write_text(json.dumps({
+                "schemaVersion": "1.0", "assets": [{"id": "star"}],
+            }), encoding="utf-8")
+            for index, manifest_name in enumerate((
+                "../shared.json",
+                "..\\shared.json",
+                "nested/../../shared.json",
+                "nested\\..\\..\\shared.json",
+            )):
+                with self.subTest(manifest=manifest_name):
+                    data = load_json(VALID_PATH)
+                    data["assets"] = []
+                    data["assetManifest"] = manifest_name
+                    project_path = project_root / f"project-{index}.json"
+                    project_path.write_text(json.dumps(data), encoding="utf-8")
+                    report = self.assert_json_error_report(project_path)
+                    self.assertTrue(any("assetManifest" in error for error in report["errors"]))
+
+    def test_asset_manifest_symlink_escape_uses_resolved_containment(self):
+        """A lexical in-root symlink resolving outside must fail closed on every platform."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project_root = root / "project"
+            project_root.mkdir()
+            outside = root / "shared.json"
+            outside.write_text(json.dumps({
+                "schemaVersion": "1.0", "assets": [{"id": "star"}],
+            }), encoding="utf-8")
+            data = load_json(VALID_PATH)
+            data["assets"] = []
+            data["assetManifest"] = "linked.json"
+            project_path = project_root / "project.json"
+            project_path.write_text(json.dumps(data), encoding="utf-8")
+            link = project_root / "linked.json"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                # Windows may deny symlink creation. Simulate only the resolved boundary.
+                from scripts.validate_project import _manifest_path
+                original_resolve = Path.resolve
+
+                def resolved_link(path, strict=False):
+                    if path == link:
+                        return outside
+                    return original_resolve(path, strict=strict)
+
+                with mock.patch("scripts.validate_project.Path.resolve", new=resolved_link):
+                    with self.assertRaisesRegex(ValueError, "assetManifest"):
+                        _manifest_path(project_path, "linked.json")
+            else:
+                report = self.assert_json_error_report(project_path)
+                self.assertTrue(any("assetManifest" in error for error in report["errors"]))
+
+    def test_asset_manifest_allows_a_legal_subdirectory(self):
+        """Containment checks must not reject an ordinary manifest below the project root."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "manifests").mkdir()
+            data = load_json(VALID_PATH)
+            data["assets"] = []
+            data["assetManifest"] = "manifests/assets.json"
+            project_path = root / "project.json"
+            project_path.write_text(json.dumps(data), encoding="utf-8")
+            (root / "manifests" / "assets.json").write_text(json.dumps({
+                "schemaVersion": "1.0", "assets": [{"id": "star"}],
+            }), encoding="utf-8")
+            result = run_cli(project_path, "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIs(json.loads(result.stdout)["ok"], True)
+
     def test_validation_io_and_usage_exit_codes_always_emit_json_when_requested(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -354,6 +432,45 @@ class ValidateProjectCliTests(unittest.TestCase):
 
         usage = run_cli()
         self.assertEqual(usage.returncode, 2)
+
+    def test_json_usage_errors_are_single_json_reports(self):
+        """Argparse usage failures must not bypass an explicitly requested JSON contract."""
+        cases = (
+            ("missing project", ("--json",)),
+            ("unknown after JSON", ("--json", "--unknown")),
+            ("unknown before JSON", ("--unknown", "--json")),
+            ("unknown after project", (str(VALID_PATH), "--json", "--unknown")),
+            ("unknown before project", ("--unknown", str(VALID_PATH), "--json")),
+        )
+        for label, arguments in cases:
+            with self.subTest(case=label):
+                result = run_cli(*arguments)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, "")
+                self.assertNotIn("Traceback", result.stdout)
+                try:
+                    report = json.loads(result.stdout)
+                except json.JSONDecodeError as exc:
+                    self.fail(f"usage stdout is not exactly one JSON report: {exc}")
+                self.assertIs(report["ok"], False)
+                self.assertTrue(report["errors"])
+                self.assertTrue(all(isinstance(error, str) and error for error in report["errors"]))
+                self.assertTrue(any("usage:" in error for error in report["errors"]), report)
+
+    def test_text_usage_and_help_behavior_is_preserved(self):
+        """The JSON usage fix must not hide normal help or text-mode diagnostics."""
+        for arguments in ((), ("--unknown",)):
+            with self.subTest(arguments=arguments):
+                result = run_cli(*arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("usage:", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        help_result = run_cli("--help")
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        self.assertIn("usage:", help_result.stdout)
+        self.assertIn("--json", help_result.stdout)
+        self.assertEqual(help_result.stderr, "")
 
     def assert_json_error_report(self, path, require_relative=False):
         result = run_cli(path, "--json")

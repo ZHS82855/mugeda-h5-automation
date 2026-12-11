@@ -71,7 +71,7 @@ python scripts/make_h5.py path/to/project.json -o build/project
 python scripts/probe_ref.py path/to/reference.png --stage 320x180 --crop -o build/reference
 ```
 
-`--example` 会生成历史回归规格，不应作为新项目的默认模板。项目特定素材、提示词、URL 和布局放在用户项目工作区，不回写通用配方。
+`--example` 会生成包含背景、标题、星形和按钮的通用中性规格，可作为新项目的生成器起点；历史两车案例只保留在 `examples/two-car-collision/`。项目特定素材、提示词、URL 和布局放在用户项目工作区，不回写通用配方。
 
 ## 4. 生图提示词骨架
 

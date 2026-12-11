@@ -14,6 +14,15 @@ except ImportError:
     from project_model import normalize_project, validate_project
 
 
+class _UsageError(Exception):
+    pass
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise _UsageError(message)
+
+
 def _read_json(path: Path):
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
@@ -30,16 +39,44 @@ def _manifest_path(project_path: Path, value) -> Path:
     windows = PureWindowsPath(value)
     if manifest.is_absolute() or windows.is_absolute() or windows.drive or windows.root:
         raise ValueError("assetManifest 必须是相对项目文件的路径")
-    return project_path.parent / manifest
+    normalized = value.replace("\\", "/")
+    if ".." in normalized.split("/"):
+        raise ValueError("assetManifest 不能包含 .. 路径段")
+    try:
+        root = project_path.resolve().parent
+        candidate = (root / normalized).resolve()
+        candidate.relative_to(root)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError("assetManifest 离开项目目录或无法解析") from exc
+    return candidate
 
 
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="校验 Mugeda canonical/legacy 项目描述")
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    json_requested = "--json" in arguments
+    parser = _ArgumentParser(
+        description="校验 Mugeda canonical/legacy 项目描述",
+        allow_abbrev=False,
+    )
     parser.add_argument("project", type=Path, help="项目 JSON 路径")
     parser.add_argument("--json", action="store_true", help="输出机器可读 JSON 报告")
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(arguments)
+    except _UsageError as exc:
+        if json_requested:
+            report = {
+                "ok": False,
+                "path": None,
+                "errors": [f"usage: {exc}"],
+                "summary": {"elements": 0, "assets": 0, "interactions": 0, "acceptance": 0},
+            }
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            parser.print_usage(sys.stderr)
+            print(f"{parser.prog}: error: {exc}", file=sys.stderr)
+        return 2
 
     path = args.project
     data = {}

@@ -324,22 +324,19 @@ def write_spec_md(spec, stage, rows, out_dir):
 
 
 EXAMPLE = {
-    "project": "示例：双车相遇",
-    "stage": {"w": 520, "h": 300, "bg": "#E9A13B"},
+    "project": "Generic interactive card",
+    "stage": {"w": 320, "h": 480, "bg": "#F5F7FB"},
     "fps": 12,
     "elements": [
-        {"name": "背景", "bg": True, "w": 520, "h": 300, "x": 0, "y": 0, "z": 1},
-        {"name": "粉车", "shape": "car", "fill": "#F48FB1", "x": 7, "y": 184,
-         "w": 109, "h": 80, "z": 2},
-        {"name": "蓝车", "shape": "car", "fill": "#64B5F6", "x": 394, "y": 184,
-         "w": 109, "h": 80, "flip": True, "z": 3},
-        {"name": "警示文字", "text": "请注意安全驾驶", "fill": "#8E1A1A", "size": 30,
-         "x": 140, "y": 96, "w": 210, "h": 40, "z": 4},
-        {"name": "感叹号", "shape": "warning", "fill": "#E53935",
-         "x": 356, "y": 86, "w": 52, "h": 52, "z": 5},
+        {"name": "background", "bg": True, "w": 320, "h": 480, "x": 0, "y": 0, "z": 1},
+        {"name": "title", "text": "Welcome", "fill": "#263238", "size": 28,
+         "weight": "bold", "x": 32, "y": 56, "w": 256, "h": 44, "z": 2},
+        {"name": "star", "shape": "star", "fill": "#F6C453", "stroke": "#3D405B",
+         "strokeWidth": 2, "x": 120, "y": 140, "w": 80, "h": 80, "z": 3},
+        {"name": "button", "type": "rect", "fill": "#3D405B", "rx": 12,
+         "x": 70, "y": 340, "w": 180, "h": 56, "z": 4},
     ],
 }
-
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
