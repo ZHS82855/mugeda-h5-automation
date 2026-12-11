@@ -1,6 +1,8 @@
-# Mugeda 运行时 API 速查
+# Mugeda 运行时 API 速查（版本敏感）
 
-三层结构：`mugeda`（一个动画）→ `scene`（一个时间轴 / 舞台 / 元件实例）→ `aObject`（一个舞台元素）。
+> 本文件保留已观察到的 Mugeda 技术细节，但这些对象、属性和事件不是永久稳定 API 承诺。每个新环境先用一个最小对象做预览 readback；离线 fake-object 测试只验证通用 helper，不能证明当前线上行为。
+
+三层结构：`mugeda`（一个动画）→ `scene`（一个时间轴 / 舞台 / 元件实例）→ `aObject`（一个舞台元素）。通用生命周期实现见 [runtime-scripting.md](runtime-scripting.md)，预览和持久化流程见 [editor-operations.md](editor-operations.md)。
 
 ## 获取入口
 
@@ -12,6 +14,17 @@
 | 预览 iframe 内 | `iframe.contentWindow.Mugeda.currentAni` |
 
 **注意**：`mugeda` 是个全局标识符，但预览窗口里 `contentWindow.mugeda` 常常是 `undefined`；一律用 `Mugeda.currentAni` 更稳。
+
+## `renderready` 与启动时序
+
+`renderready` 可能在脚本注入前已经触发，因此不能只写一次事件订阅。可靠顺序是：
+
+1. 先取得 API：预览优先 `contentWindow.Mugeda.currentAni`，脚本环境可 fallback 到全局 `mugeda`。
+2. 若 `api.scene` 已存在，立即初始化；否则在 API 支持时只订阅一次 `renderready`，回调中再次确认 scene。
+3. API 本身可能尚未出现。`bootMugedaRuntime` 已封装 currentAni → mugeda 的获取、100 ms 重试、最多 100 次、单次订阅及 same-id 清理；优先复用，不要再写一个并行 boot 循环。
+4. 初始化前一次解析全部对象名称；有缺失时返回 inert controller，不绑定 listener/timer。重复初始化同 id 时先 dispose 旧实例。
+
+已有 API 的测试或受控预览可直接调用 `createMugedaRuntime(api, config)`。不要把 `setInterval` 等待 scene 与模板重试叠加。
 
 ## mugeda 对象
 
@@ -182,6 +195,45 @@ IDE 里「编辑行为」能配的东西，脚本里等价写法：
 | 链接 → 打开网址 | `window.open(url, "_blank")` |
 
 行为面板只能做"点一下 → 干一件事"，做不了跨元素判断；需要条件、计数、连击、锁死，一律用脚本。
+
+## `currentScene` fallback 与容器边界
+
+`obj.currentScene` 表示**该对象当前所属的 scene**。当代码已经持有对象、但局部 scene 引用因页面/上下文切换而失效时，可用它回读对象所属容器，并先确认 `getObjectByName` 等能力：
+
+```js
+var ownerScene = obj.currentScene;
+if (ownerScene && typeof ownerScene.getObjectByName === "function") {
+  // 只把 ownerScene 当作 obj 的容器；按当前项目结构继续解析。
+}
+```
+
+它不是两个概念的通用替代：
+
+- `api.scene` 尚未就绪时，不能任意拿一个子对象的 `currentScene` 假定它就是主舞台；只有已验证对象确属目标容器时才可作为该容器的 fallback。
+- 元件实例的 `instance.scene` 用于进入实例内部；`instance.currentScene` 是实例所在的父 scene。二者方向不同，不能互换。
+
+每次进入/退出元件、组或页面后重新确认 scene，并按该容器解释 left/top。
+
+## 预览 DOM 事件与 readback
+
+编辑器中的 Canvas 对象没有可直接查询的编辑器 DOM 节点；预览运行时的 `obj.dom` 才是事件派发目标。历史预览 iframe 可用 `preview_css3.html` src 辅助识别，但必须先确认当前窗口上下文。
+
+```js
+var previewWindow = previewIframe.contentWindow;
+var api = previewWindow.Mugeda && previewWindow.Mugeda.currentAni;
+var scene = api && api.scene;
+var obj = scene && scene.getObjectByName("ActionButton");
+if (!obj || !obj.dom) throw new Error("Preview object or DOM is unavailable");
+obj.dom.dispatchEvent(new previewWindow.MouseEvent("click", {
+  bubbles: true,
+  cancelable: true,
+  view: previewWindow
+}));
+// 派发后重新从 scene 取对象并读取属性；不要只调用业务 handler。
+var observed = scene.getObjectByName("ActionButton").visible;
+```
+
+跨 iframe 时使用该 iframe 的 `MouseEvent`/`TouchEvent` 构造器。`dispatchEvent` 返回或控制台无错误都不代表验收通过；必须回读真实对象状态，必要时辅以截图。无法访问 contentWindow、scene 或 obj.dom 时，按工具不支持/上下文阻塞处理并转人工，不伪造在线验证。
 
 ## 与 IDE 属性面板的换算
 
