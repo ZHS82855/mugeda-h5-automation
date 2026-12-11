@@ -1,0 +1,47 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run JavaScript tests
+        run: node --test tests/js/runtime.test.cjs
+      - name: Check JavaScript syntax
+        run: |
+          node --check assets/stage-script-template.js
+          node --check assets/interaction-recipes.js
+          node --check examples/interactive-card/stage-script.js
+          node --check examples/two-car-collision/stage-script.js
+      - name: Validate canonical examples
+        run: |
+          python scripts/validate_project.py assets/project.example.json --json
+          python scripts/validate_project.py examples/interactive-card/project.json --json
+          python scripts/validate_project.py examples/two-car-collision/project.json --json
+          python scripts/validate_project.py examples/two-car-collision/spec.legacy.json --json
+      - name: Audit example assets
+        run: |
+          python scripts/audit_assets.py assets/asset-manifest.example.json --json
+          python scripts/audit_assets.py examples/interactive-card/assets.json --json
+      - name: Verify untouched checkout
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"

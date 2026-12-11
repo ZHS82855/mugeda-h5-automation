@@ -1,0 +1,15 @@
+.worktrees/
+
+__pycache__/
+*.pyc
+build/
+
+# Default probe_ref.py output and ad-hoc probe reports
+*_probe/
+probe-output/
+probe-results/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

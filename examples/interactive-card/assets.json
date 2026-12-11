@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "assets": [
+    {
+      "id": "star",
+      "kind": "image",
+      "localPath": "assets/star.svg",
+      "origin": "generated",
+      "creator": "mugeda-h5-automation",
+      "tool": "Hand-authored programmatic SVG",
+      "license": "CC0-1.0",
+      "mediaType": "image/svg+xml",
+      "sha256": "c69a6f1bf1ff10faa12d350d240e169ac9f92e521eb2810058ea37ed5507d802",
+      "notes": "Original five-point star generated as SVG for this reusable example."
+    }
+  ]
+}

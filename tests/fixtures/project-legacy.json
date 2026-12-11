@@ -1,0 +1,23 @@
+{
+  "project": "Legacy fixture",
+  "stage": {"w": 520, "h": 300, "bg": "#EEF2FF"},
+  "fps": 12,
+  "elements": [
+    {
+      "name": "star-icon",
+      "shape": "star",
+      "type": "rect",
+      "fill": "#F48FB1",
+      "stroke": "#37474F",
+      "strokeWidth": 2,
+      "opacity": 0.8,
+      "rx": 4,
+      "x": 7,
+      "y": 9,
+      "w": 64,
+      "h": 60,
+      "z": 3,
+      "flip": true
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Interactive card example",
+    "goal": "Toggle a message with a button on a reusable single-page card",
+    "editUrl": null,
+    "notes": "Synthetic example only; no existing Mugeda work is referenced."
+  },
+  "stage": {
+    "width": 320,
+    "height": 480,
+    "background": "#F5F7FB",
+    "fps": 12,
+    "adaptation": "Fixed 320 by 480 stage"
+  },
+  "assetManifest": "assets.json",
+  "assets": [],
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "startFrame": 0,
+      "length": 24,
+      "elements": ["background", "title", "star", "message", "button"]
+    }
+  ],
+  "elements": [
+    {
+      "id": "background",
+      "name": "CardBackground",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 0, "top": 0, "width": 320, "height": 480},
+      "zIndex": 1,
+      "drawing": {"bg": true, "fill": "#F5F7FB"}
+    },
+    {
+      "id": "title",
+      "name": "CardTitle",
+      "type": "text",
+      "pageId": "main",
+      "layout": {"left": 24, "top": 48, "width": 272, "height": 48},
+      "zIndex": 2,
+      "drawing": {
+        "text": "A little bright idea",
+        "fill": "#1F2937",
+        "size": 26
+      }
+    },
+    {
+      "id": "star",
+      "name": "GeneratedStar",
+      "type": "image",
+      "assetId": "star",
+      "pageId": "main",
+      "layout": {"left": 112, "top": 132, "width": 96, "height": 96},
+      "zIndex": 3,
+      "drawing": {
+        "shape": "star",
+        "fill": "#F6C453",
+        "stroke": "#3D405B",
+        "strokeWidth": 4
+      },
+      "notes": "Use assets/star.svg for import; drawing.shape enables offline regeneration."
+    },
+    {
+      "id": "message",
+      "name": "Message",
+      "type": "text",
+      "pageId": "main",
+      "layout": {
+        "left": 32,
+        "top": 258,
+        "width": 256,
+        "height": 60,
+        "alpha": 0,
+        "visible": true
+      },
+      "zIndex": 4,
+      "drawing": {
+        "text": "You made it happen.",
+        "fill": "#4B5563",
+        "size": 20,
+        "opacity": 0
+      }
+    },
+    {
+      "id": "button",
+      "name": "ToggleButton",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 70, "top": 356, "width": 180, "height": 56},
+      "zIndex": 5,
+      "drawing": {"type": "rect", "rx": 14, "fill": "#3563E9"},
+      "notes": "Give the native button an accessible 'Toggle message' label in the editor."
+    }
+  ],
+  "interactions": [
+    {
+      "id": "toggle-message",
+      "elementId": "button",
+      "event": "click",
+      "actions": [
+        {
+          "type": "customScript",
+          "path": "stage-script.js",
+          "notes": "Toggle Message.alpha between 0 and 1 through the generic runtime."
+        }
+      ]
+    }
+  ],
+  "acceptance": [
+    {"id": "background-exists", "type": "objectExists", "elementId": "background"},
+    {"id": "title-exists", "type": "objectExists", "elementId": "title"},
+    {"id": "star-exists", "type": "objectExists", "elementId": "star"},
+    {"id": "message-exists", "type": "objectExists", "elementId": "message"},
+    {"id": "button-exists", "type": "objectExists", "elementId": "button"},
+    {
+      "id": "button-layout",
+      "type": "layoutEquals",
+      "elementId": "button",
+      "layout": {"left": 70, "top": 356, "width": 180, "height": 56}
+    },
+    {
+      "id": "message-initial-alpha",
+      "type": "propertyEquals",
+      "elementId": "message",
+      "property": "alpha",
+      "expected": 0
+    },
+    {
+      "id": "click-changes-message",
+      "type": "interactionChangesProperty",
+      "elementId": "message",
+      "triggerElementId": "button",
+      "event": "click",
+      "property": "alpha",
+      "expected": 1,
+      "notes": "Dispatch the button DOM click and read Message.alpha; a second click returns it to 0."
+    },
+    {
+      "id": "interaction-persists",
+      "type": "persistedAfterReload",
+      "elementId": "button",
+      "property": "left",
+      "expected": 70,
+      "notes": "Persistence intent only: after save and reload, confirm this layout and repeat the click/alpha readback."
+    }
+  ]
+}

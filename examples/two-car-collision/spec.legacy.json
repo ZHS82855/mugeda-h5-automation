@@ -1,0 +1,94 @@
+{
+  "project": "示例：双车相遇",
+  "stage": {"w": 520, "h": 300, "bg": "#E9A13B"},
+  "fps": 12,
+  "elements": [
+    {
+      "name": "背景",
+      "bg": true,
+      "w": 520,
+      "h": 300,
+      "x": 0,
+      "y": 0,
+      "z": 1
+    },
+    {
+      "name": "粉车",
+      "shape": "car",
+      "fill": "#F48FB1",
+      "x": 7,
+      "y": 184,
+      "w": 109,
+      "h": 80,
+      "z": 2
+    },
+    {
+      "name": "蓝车",
+      "shape": "car",
+      "fill": "#64B5F6",
+      "x": 394,
+      "y": 184,
+      "w": 109,
+      "h": 80,
+      "flip": true,
+      "z": 3
+    },
+    {
+      "name": "警示文字",
+      "text": "请注意安全驾驶",
+      "fill": "#8E1A1A",
+      "size": 30,
+      "x": 140,
+      "y": 96,
+      "w": 210,
+      "h": 40,
+      "z": 4
+    },
+    {
+      "name": "感叹号",
+      "shape": "warning",
+      "fill": "#E53935",
+      "x": 356,
+      "y": 86,
+      "w": 52,
+      "h": 52,
+      "z": 5
+    }
+  ],
+  "interactions": [
+    {
+      "id": "step-with-car-a",
+      "elementId": "element-2",
+      "event": "click",
+      "actions": [{"type": "customScript", "path": "stage-script.js"}]
+    },
+    {
+      "id": "step-with-car-b",
+      "elementId": "element-3",
+      "event": "click",
+      "actions": [{"type": "customScript", "path": "stage-script.js"}]
+    }
+  ],
+  "acceptance": [
+    {"id": "car-a-exists", "type": "objectExists", "elementId": "element-2"},
+    {"id": "car-b-exists", "type": "objectExists", "elementId": "element-3"},
+    {"id": "warning-text-exists", "type": "objectExists", "elementId": "element-4"},
+    {"id": "warning-icon-exists", "type": "objectExists", "elementId": "element-5"},
+    {
+      "id": "car-a-initial-layout",
+      "type": "layoutEquals",
+      "elementId": "element-2",
+      "layout": {"left": 7, "top": 184, "width": 109, "height": 80}
+    },
+    {
+      "id": "click-steps-car-a",
+      "type": "interactionChangesProperty",
+      "elementId": "element-2",
+      "triggerElementId": "element-2",
+      "event": "click",
+      "property": "left",
+      "expected": 15,
+      "notes": "One click from the initial state; subsequent clicks stop at the historical boundaries."
+    }
+  ]
+}
