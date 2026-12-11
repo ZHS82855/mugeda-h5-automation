@@ -48,7 +48,7 @@
 - [ ] **Step 1: Copy every current file into Git.** Run the following from the repository root; never use a mirror or recursive delete. The current source has no `stage-script-template.js`, so none is imported.
 
 ```powershell
-$source = 'C:\Users\22800\AppData\Local\Doubao\User Data\Profile 1\.doubao\agent_mode\workspace\.user_skills\mugeda-h5-automation'
+$source = '<user-skills>/mugeda-h5-automation'
 $files = @('SKILL.md','references/asset-recipes.md','references/editor-selectors.md','references/mugeda-api.md','assets/interaction-recipes.js','scripts/make_h5.py','scripts/probe_ref.py')
 foreach ($relative in $files) {
   $target = Join-Path (Get-Location) $relative
@@ -246,7 +246,7 @@ Also test missing names prevent `init`, both startup modes, duplicate-runtime di
   - `mugeda-api.md`: retain details, mark version-sensitive behavior, clarify `renderready`, `currentScene` fallback, preview DOM.
   - `asset-recipes.md`, `editor-selectors.md`: preserve useful content and link the canonical schema/browser adapter.
 - [ ] **Step 5: Add public metadata.** README covers capabilities, architecture, install, both quickstarts, tests, login/script-paste limits, license risk, online-test disclaimer, and four researched repository links. Add MIT license (2026, `ZHS82855`). Ignore `__pycache__/`, `*.pyc`, `build/`, probe output, and OS metadata.
-- [ ] **Step 6: Verify and commit.** Run `python C:\Users\22800\.codex\skills\.system\skill-creator\scripts\quick_validate.py .`, all tests and CLI examples; commit `docs: make Mugeda automation skill project-independent`.
+- [ ] **Step 6: Verify and commit.** Run `python <codex-home>/skills/.system/skill-creator/scripts/quick_validate.py .`, all tests and CLI examples; commit `docs: make Mugeda automation skill project-independent`.
 
 ---
 ### Task 6: Add Two Independent Examples and Public CI
@@ -278,7 +278,7 @@ node --test tests/js/runtime.test.cjs
 node --check assets/stage-script-template.js
 node --check assets/interaction-recipes.js
 python -m py_compile scripts/project_model.py scripts/validate_project.py scripts/audit_assets.py scripts/make_h5.py scripts/probe_ref.py
-python C:\Users\22800\.codex\skills\.system\skill-creator\scripts\quick_validate.py .
+python <codex-home>/skills/.system/skill-creator/scripts/quick_validate.py .
 git diff --check
 ```
 

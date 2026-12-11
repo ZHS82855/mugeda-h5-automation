@@ -48,8 +48,8 @@ CREDENTIAL_PATTERNS = {
     ),
     "environment credential assignment": re.compile(
         r"(?im)^\s*(?:export\s+)?[A-Z0-9_]*"
-        r"(?:TOKEN|SECRET|PASSWORD|API_KEY|COOKIE)[A-Z0-9_]*\s*=\s*"
-        r"(?P<value>[^\s#]+)"
+        r"(?:TOKEN|SECRET|PASSWORD|API_KEY|COOKIE)[A-Z0-9_]*\s*="
+        r"(?P<value>[^\r\n]*)"
     ),
     "URL credential parameter": re.compile(
         r"(?i)[?&]" + CREDENTIAL_NAME + r"=(?P<value>[^&#\s]+)"
@@ -149,9 +149,16 @@ def credential_reasons(text: str) -> list[str]:
     """Return only rule names; matched credential values never leave this helper."""
     reasons = []
     for label, pattern in CREDENTIAL_PATTERNS.items():
-        if any(not obvious_placeholder(match.group("value"))
-               for match in pattern.finditer(text)):
-            reasons.append(label)
+        for match in pattern.finditer(text):
+            value = match.group("value")
+            if label == "environment credential assignment":
+                # In shell-like assignments, # starts a comment only after whitespace.
+                value = re.sub(r"[ \t]+#.*$", "", value, count=1).strip()
+                if not value:
+                    continue
+            if not obvious_placeholder(value):
+                reasons.append(label)
+                break
     return reasons
 
 
@@ -200,6 +207,18 @@ class SkillStructureTests(unittest.TestCase):
         text = "".join(("https://example.invalid/file?access_", "token=", value))
         self.assert_public_text_rejected(text, value)
 
+    def test_environment_hash_suffix_is_part_of_sensitive_value(self):
+        """Truncating an environment assignment at # must fail closed."""
+        value = self.synthetic_value()
+        cases = (
+            ("hash-prefixed value", ""),
+            ("placeholder-prefixed value", "YOUR_API_KEY"),
+        )
+        for label, prefix in cases:
+            with self.subTest(case=label):
+                text = "".join(("API_KEY", "=", prefix, "#", value))
+                self.assert_public_text_rejected(text, value)
+
     def test_ordinary_windows_user_path_is_rejected_without_exposure(self):
         value = chr(92).join(("C:", "Users", "example", "Documents", "project", "file.txt"))
         self.assert_public_text_rejected(value, value)
@@ -208,7 +227,8 @@ class SkillStructureTests(unittest.TestCase):
         compound = "".join(("const api", "Key", " = \"<your-api-key>\";"))
         url = "https://example.invalid/file?access_token=<your-access-token>"
         environment = "API_KEY=YOUR_API_KEY"
-        self.check_public_text("\n".join((compound, url, environment)))
+        environment_comment = "API_KEY=YOUR_API_KEY # documentation comment"
+        self.check_public_text("\n".join((compound, url, environment, environment_comment)))
 
     def test_non_credential_urls_and_paths_are_allowed(self):
         value = self.synthetic_value()
