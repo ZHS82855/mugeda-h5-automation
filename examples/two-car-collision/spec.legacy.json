@@ -72,6 +72,14 @@
   "acceptance": [
     {"id": "car-a-exists", "type": "objectExists", "elementId": "element-2"},
     {"id": "car-b-exists", "type": "objectExists", "elementId": "element-3"},
+    {"id": "warning-text-exists", "type": "objectExists", "elementId": "element-4"},
+    {"id": "warning-icon-exists", "type": "objectExists", "elementId": "element-5"},
+    {
+      "id": "car-a-initial-layout",
+      "type": "layoutEquals",
+      "elementId": "element-2",
+      "layout": {"left": 7, "top": 184, "width": 109, "height": 80}
+    },
     {
       "id": "click-steps-car-a",
       "type": "interactionChangesProperty",
@@ -79,7 +87,8 @@
       "triggerElementId": "element-2",
       "event": "click",
       "property": "left",
-      "expected": 15
+      "expected": 15,
+      "notes": "One click from the initial state; subsequent clicks stop at the historical boundaries."
     }
   ]
 }

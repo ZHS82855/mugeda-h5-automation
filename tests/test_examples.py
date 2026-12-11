@@ -6,6 +6,8 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+from scripts.project_model import normalize_project
+
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -32,6 +34,21 @@ def generated_svgs(output_dir):
         path.relative_to(output_dir).as_posix(): path.read_bytes()
         for path in paths
     }
+
+
+def remap_legacy_references(value, element_ids):
+    if isinstance(value, list):
+        return [remap_legacy_references(item, element_ids) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: (
+                element_ids.get(item, item)
+                if key in {"elementId", "triggerElementId"} and isinstance(item, str)
+                else remap_legacy_references(item, element_ids)
+            )
+            for key, item in value.items()
+        }
+    return value
 
 
 class ExampleIntegrationTests(unittest.TestCase):
@@ -89,6 +106,43 @@ class ExampleIntegrationTests(unittest.TestCase):
 
         if "two-car-canonical" in outputs and "two-car-legacy" in outputs:
             self.assertEqual(outputs["two-car-canonical"], outputs["two-car-legacy"])
+
+    def test_two_car_legacy_preserves_canonical_semantics(self):
+        """Dropping warning/layout acceptance or remapping targets must fail."""
+        example_dir = EXAMPLES / "two-car-collision"
+        canonical = json.loads((example_dir / "project.json").read_text(encoding="utf-8"))
+        legacy = normalize_project(
+            json.loads((example_dir / "spec.legacy.json").read_text(encoding="utf-8"))
+        )
+        element_ids = {
+            f"element-{index}": element["id"]
+            for index, element in enumerate(canonical["elements"], 1)
+        }
+        legacy = remap_legacy_references(legacy, element_ids)
+
+        def element_contract(element):
+            # pageId/pages are optional adapter differences, not generator semantics.
+            return {key: value for key, value in element.items() if key != "pageId"}
+
+        legacy_elements = []
+        for index, element in enumerate(legacy["elements"], 1):
+            mapped = dict(element)
+            mapped["id"] = element_ids[f"element-{index}"]
+            legacy_elements.append(element_contract(mapped))
+
+        self.assertEqual(canonical["stage"], legacy["stage"])
+        self.assertEqual(canonical["assets"], legacy["assets"])
+        self.assertEqual(
+            list(map(element_contract, canonical["elements"])),
+            legacy_elements,
+        )
+        self.assertEqual(canonical.get("animations", []), legacy.get("animations", []))
+        self.assertEqual(canonical["interactions"], legacy["interactions"])
+        self.assertEqual(
+            canonical["acceptance"],
+            legacy["acceptance"],
+            "Legacy acceptance must retain warning existence and initial layout checks",
+        )
 
     def test_example_scripts_pass_node_syntax_check(self):
         """A missing or syntactically invalid example script must fail CI locally."""
