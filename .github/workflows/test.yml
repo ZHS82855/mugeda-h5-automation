@@ -1,0 +1,51 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Reproduce legacy SVG fixture bytes
+        run: |
+          # Git stores LF; the historical manifest records its original final CRLF.
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("assets/example-assets/star.svg")
+          data = path.read_bytes().replace(b"\r\n", b"\n")
+          if not data.endswith(b"\n"):
+              raise SystemExit("Legacy SVG fixture no longer ends with a newline")
+          path.write_bytes(data[:-1] + b"\r\n")
+          PY
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run JavaScript tests
+        run: node --test tests/js/runtime.test.cjs
+      - name: Check JavaScript syntax
+        run: |
+          node --check assets/stage-script-template.js
+          node --check assets/interaction-recipes.js
+          node --check examples/interactive-card/stage-script.js
+          node --check examples/two-car-collision/stage-script.js
+      - name: Validate canonical examples
+        run: |
+          python scripts/validate_project.py examples/interactive-card/project.json --json
+          python scripts/validate_project.py examples/two-car-collision/project.json --json
+      - name: Audit example assets
+        run: python scripts/audit_assets.py examples/interactive-card/assets.json --json

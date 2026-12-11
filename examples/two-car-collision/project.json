@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "示例：双车相遇",
+    "goal": "Preserve the historical two-car click-step behavior as a regression fixture",
+    "editUrl": null,
+    "notes": "Example-only compatibility case; not the default skill workflow."
+  },
+  "stage": {
+    "width": 520,
+    "height": 300,
+    "background": "#E9A13B",
+    "fps": 12
+  },
+  "assets": [],
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "startFrame": 0,
+      "length": 24,
+      "elements": ["background", "car-a", "car-b", "warning-text", "warning-icon"]
+    }
+  ],
+  "elements": [
+    {
+      "id": "background",
+      "name": "背景",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 0, "top": 0, "width": 520, "height": 300},
+      "zIndex": 1,
+      "drawing": {"bg": true}
+    },
+    {
+      "id": "car-a",
+      "name": "粉车",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 7, "top": 184, "width": 109, "height": 80},
+      "zIndex": 2,
+      "drawing": {"shape": "car", "fill": "#F48FB1"}
+    },
+    {
+      "id": "car-b",
+      "name": "蓝车",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 394, "top": 184, "width": 109, "height": 80},
+      "zIndex": 3,
+      "drawing": {"shape": "car", "fill": "#64B5F6", "flip": true}
+    },
+    {
+      "id": "warning-text",
+      "name": "警示文字",
+      "type": "text",
+      "pageId": "main",
+      "layout": {"left": 140, "top": 96, "width": 210, "height": 40},
+      "zIndex": 4,
+      "drawing": {
+        "text": "请注意安全驾驶",
+        "fill": "#8E1A1A",
+        "size": 30
+      }
+    },
+    {
+      "id": "warning-icon",
+      "name": "感叹号",
+      "type": "shape",
+      "pageId": "main",
+      "layout": {"left": 356, "top": 86, "width": 52, "height": 52},
+      "zIndex": 5,
+      "drawing": {"shape": "warning", "fill": "#E53935"}
+    }
+  ],
+  "interactions": [
+    {
+      "id": "step-with-car-a",
+      "elementId": "car-a",
+      "event": "click",
+      "actions": [{"type": "customScript", "path": "stage-script.js"}]
+    },
+    {
+      "id": "step-with-car-b",
+      "elementId": "car-b",
+      "event": "click",
+      "actions": [{"type": "customScript", "path": "stage-script.js"}]
+    }
+  ],
+  "acceptance": [
+    {"id": "car-a-exists", "type": "objectExists", "elementId": "car-a"},
+    {"id": "car-b-exists", "type": "objectExists", "elementId": "car-b"},
+    {"id": "warning-text-exists", "type": "objectExists", "elementId": "warning-text"},
+    {"id": "warning-icon-exists", "type": "objectExists", "elementId": "warning-icon"},
+    {
+      "id": "car-a-initial-layout",
+      "type": "layoutEquals",
+      "elementId": "car-a",
+      "layout": {"left": 7, "top": 184, "width": 109, "height": 80}
+    },
+    {
+      "id": "click-steps-car-a",
+      "type": "interactionChangesProperty",
+      "elementId": "car-a",
+      "triggerElementId": "car-a",
+      "event": "click",
+      "property": "left",
+      "expected": 15,
+      "notes": "One click from the initial state; subsequent clicks stop at the historical boundaries."
+    }
+  ]
+}
