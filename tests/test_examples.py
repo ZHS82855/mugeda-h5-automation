@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -40,14 +41,19 @@ def remap_legacy_references(value, element_ids):
     if isinstance(value, list):
         return [remap_legacy_references(item, element_ids) for item in value]
     if isinstance(value, dict):
-        return {
-            key: (
-                element_ids.get(item, item)
-                if key in {"elementId", "triggerElementId"} and isinstance(item, str)
-                else remap_legacy_references(item, element_ids)
-            )
-            for key, item in value.items()
-        }
+        remapped = {}
+        for key, item in value.items():
+            if key in {"elementId", "triggerElementId"} and isinstance(item, str):
+                try:
+                    remapped[key] = element_ids[item]
+                except KeyError as exc:
+                    raise ValueError(
+                        f"Unknown legacy element reference {item!r}; "
+                        "expected an element-N ID from the canonical element order"
+                    ) from exc
+            else:
+                remapped[key] = remap_legacy_references(item, element_ids)
+        return remapped
     return value
 
 
@@ -65,6 +71,19 @@ class ExampleIntegrationTests(unittest.TestCase):
                 report = json.loads(result.stdout)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIs(report["ok"], True, report)
+
+    def test_two_car_legacy_project_validates(self):
+        """The real validator must independently accept the shipped legacy input."""
+        result = run_command(
+            sys.executable,
+            ROOT / "scripts" / "validate_project.py",
+            EXAMPLES / "two-car-collision" / "spec.legacy.json",
+            "--json",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertIs(report["ok"], True, report)
+        self.assertEqual(report["summary"]["acceptance"], 6, report)
 
     def test_existing_asset_manifests_audit(self):
         """A missing or unauditable shipped asset must fail the manifest audit."""
@@ -143,6 +162,33 @@ class ExampleIntegrationTests(unittest.TestCase):
             legacy["acceptance"],
             "Legacy acceptance must retain warning existence and initial layout checks",
         )
+
+    def test_two_car_semantic_mapping_rejects_non_legacy_ids(self):
+        """Canonical or unknown IDs in normalized legacy references must be rejected."""
+        example_dir = EXAMPLES / "two-car-collision"
+        canonical = json.loads((example_dir / "project.json").read_text(encoding="utf-8"))
+        normalized = normalize_project(
+            json.loads((example_dir / "spec.legacy.json").read_text(encoding="utf-8"))
+        )
+        element_ids = {
+            f"element-{index}": element["id"]
+            for index, element in enumerate(canonical["elements"], 1)
+        }
+        cases = (
+            ("interaction canonical ID", "interactions", "car-a"),
+            ("interaction unknown ID", "interactions", "missing-element"),
+            ("acceptance canonical ID", "acceptance", "car-a"),
+            ("acceptance unknown ID", "acceptance", "missing-element"),
+        )
+        for label, collection, target in cases:
+            with self.subTest(case=label):
+                mutated = copy.deepcopy(normalized)
+                mutated[collection][0]["elementId"] = target
+                with self.assertRaises(ValueError) as raised:
+                    remap_legacy_references(mutated, element_ids)
+                message = str(raised.exception)
+                self.assertIn(repr(target), message)
+                self.assertIn("expected an element-N ID", message)
 
     def test_example_scripts_pass_node_syntax_check(self):
         """A missing or syntactically invalid example script must fail CI locally."""
