@@ -109,9 +109,72 @@
 
 ## 9. 保存、重载与交付门
 
-1. 初次预览验收后，通过“文件 → 保存”保存；首次保存对话框确认文件名和目标，使用语义按钮或已验证 DOM fallback。
+1. 初次预览验收后，优先使用第 10 节已在线验证的 `saveWork` 静默保存；不可用时退回“文件 → 保存”语义路径，首次保存对话框确认文件名和目标。
 2. 等待可观察的保存完成，不凭按钮点击判定。随后 `reload` 编辑作品，重新打开预览。
 3. 重跑对象、属性、交互、媒体、链接和脚本检查，比较保存前后结果。任何缺失都标记持久化失败。
 4. 交付列出作品位置、项目/素材/脚本文件、验证报告和具体人工步骤。发布、公开分享和二维码生成不属于默认保存流程，必须另有授权。
 
 同一操作失败三次、登录/权限阻塞、目标不明或出现范围外变化时，按 [troubleshooting.md](troubleshooting.md) 停止，不继续覆盖保存。
+
+
+## 10. 在线已验证的 JS API 快速路径
+
+以下 API 于 2026-12-20 在真实木疙瘩编辑器中完整走通“素材导入 → 布局 → 脚本 → 预览 → 保存 → 重载 → 新预览交互验收”。它们仍是版本敏感的内部接口：使用前必须确认对象存在，失败即回退语义 UI 路径，同一调用最多尝试 3 次。
+
+### 10.1 编辑器与舞台对象
+
+编辑器主文档中 `document.querySelector('#editor')` 是同源编辑器 iframe；其 `contentWindow` 上有 `haCanvas`、`aniData`、`contentid`、`username`。对象几何数据在 `aniData` 的 pages/layers 树中，每个对象的 `o.name` 与 `o.param.name` 必须**双写**才能同时满足编辑器与运行时按名查找。
+
+```js
+const frame = document.querySelector('#editor');
+const w = frame.contentWindow;          // haCanvas / aniData 就绪后再操作
+w.haCanvas.addImage(resourceOrUrl);     // 图片对象入舞台
+w.haCanvas.addText('初始文本');          // 文本对象入舞台
+// 新建普通对象可用 createNewObjectHelper(type, params) 一类内部 helper，
+// 具体签名以当前版本源码为准。
+```
+
+### 10.2 素材上传
+
+资源上传走 `w.MugedaResource.uploadFiles(files, options, callbacks)` 一类资源接口（签名以现场源码为准），上传完成后再 `addImage` 入舞台。上传前必须完成 [asset-pipeline.md](asset-pipeline.md) 审计；只上传用户明确授权的本地文件。
+
+### 10.3 舞台脚本
+
+`w.aniData.script` 可直接写入 UTF-8 脚本字符串（本项目验证长度 8354 字符，含中文与 emoji 均正常持久化）。写入后必须经预览运行时验证脚本真的生效，而不是只回读字段。
+
+### 10.4 预览与交互验证
+
+`w.haCanvas.previewContent()` 打开预览。**预览 iframe 在编辑器 iframe 的 contentDocument 内部**（不是顶层 document）：
+
+```js
+const d = frame.contentDocument;        // 编辑器 iframe 的文档
+const f = Array.from(d.querySelectorAll('iframe'))
+  .find(x => (x.src || '').includes('preview_css3.html'));
+const pw = f.contentWindow;
+const scene = pw.Mugeda.currentAni.scene;
+const star = scene.getObjectByName('WishStar');
+star.dom.dispatchEvent(new pw.MouseEvent('click', {
+  bubbles: true, cancelable: true, view: pw
+}));
+// 等待约 300–500ms 后回读 star.rotate / message.text 等真实属性
+```
+
+事件构造器必须来自预览 iframe 的 `contentWindow`；用错 window 会构造出错误 realm 的事件对象。
+
+### 10.5 保存（关键差异）
+
+- **直接调用 `haCanvas.saveDocument(...)` 会返回 `errStatus`/状态 3**（2026-12-20 实测两次均失败）。它跳过了 `saveWork` 中的缩略图生成与保存名路径，服务端拒绝。
+- **正确路径是 `haCanvas.saveWork(0, {silent:true, ...})`**，走完整 UI 保存管线（含 Worker 序列化、压缩、缩略图）但跳过弹窗：
+
+```js
+w.haCanvas.saveWork(0, {
+  silent: true,
+  title: '项目名',
+  callback: (resp) => { /* resp.status===0, resp.contentid */ },
+  failCallback: (err) => { /* 失败处理，勿盲目重试 */ }
+});
+```
+
+- 成功标志：callback 返回 `status:0`，`w.contentid` 变为真实作品 ID，revisions 数组生成。
+- 保存状态 UI 提示在编辑器 iframe 内 `#universal_progress` 元素文本（如“保存失败：（3）”），可用于诊断。
+- 保存后用编辑 URL `/animation/edit/{crid}?ui=pro` 重载，重跑第 8 节全部验收再判定持久化成功。

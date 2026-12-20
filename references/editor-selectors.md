@@ -16,7 +16,7 @@ var d = w.document;
 
 | 目标 | 历史选择器/表达式 | 使用约束 |
 |---|---|---|
-| 编辑器 iframe | `document.querySelector('iframe')`，再核对 src 含 `/client/ha.html` | 页面有多个 iframe 时不能直接取第一个 |
+| 编辑器 iframe | `document.querySelector('#editor')`（2026-12-20 在线验证可用），核对 src 含 `/client/ha.html` | 页面有多个 iframe 时不能直接取第一个 |
 | 舞台画布容器 | `#divCanvas` / `#canvasHolder` | Canvas 渲染；尺寸受舞台缩放影响 |
 | 图片文件输入 | `#image_file` | 在 iframe 内；用 remote object/CDP 设置本地文件 |
 | 脚本按钮 | `.sIcon-script-icon-png`，可核对 `title="脚本"` | 写入正文仍需可靠接口或人工粘贴 |
@@ -119,3 +119,15 @@ var d = w.document;
 ## 保存对话框
 
 历史字段为文件名 textarea 和自动缩略图，按钮文案为“保存/取消”。先确认目标作品和文件名，再操作并等待保存状态。URL 变为编辑地址只能作为辅助信号；真实作品 ID 不写入公开文件，最终仍需 save → reload → 新预览 verification。
+
+## 在线验证补充（2026-12-20）
+
+以下选择器/接口在真实编辑器中验证通过，作为 semantic snapshot 之后的下一优先级 fallback：
+
+| 目标 | 已验证表达式 | 说明 |
+|---|---|---|
+| 编辑器 iframe | `document.querySelector('#editor')` | 同源；`contentWindow.haCanvas/aniData/contentid` |
+| 保存状态提示 | 编辑器 iframe 内 `#universal_progress` | 文本如“保存失败：（3）” |
+| 预览 iframe | `frame.contentDocument.querySelectorAll('iframe')` 中 src 含 `preview_css3.html` | **嵌套在编辑器 iframe 文档内**，不是顶层 document |
+| 运行时对象 | `previewFrame.contentWindow.Mugeda.currentAni.scene.getObjectByName(name)` | 名称来自 `o.name` 与 `o.param.name` 双写 |
+| 静默保存 | `haCanvas.saveWork(0, {silent:true, title, callback, failCallback})` | 直接 `saveDocument` 会失败（状态 3），见 editor-operations.md 第 10 节 |
